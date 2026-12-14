@@ -2,6 +2,9 @@
 
 一个为《小派 Plus（Pi Plus）踢球策略训练报告》手工搭建的静态展示站。
 
+**在线地址：** https://aaconad.github.io/flash1214-showcase/  
+**仓库地址：** https://github.com/aaconad/flash1214-showcase
+
 > 教一台机器人，踢出第一脚。
 
 站点把报告里的环境搭建、训练曲线、MuJoCo 回放、119→22 ONNX、两套关节顺序、10 个排障记录和真机部署路线，组织成一条完整的叙事。内容数据全部来自 `report_kick_20261214/report.md`；未验证的真机事项在页面中被明确标注为 `OPEN`。
