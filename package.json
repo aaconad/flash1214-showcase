@@ -1,0 +1,10 @@
+{
+  "name": "flash1214-showcase",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FLASH 1214 — Case Study 001: a hand-built editorial showcase for the Pi Plus kicking-policy training report.",
+  "type": "module",
+  "scripts": {
+    "start": "node serve.mjs"
+  }
+}

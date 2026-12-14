@@ -1,0 +1,1189 @@
+<!doctype html>
+<html lang="zh-CN" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FLASH 1214 — 教一台机器人踢出第一脚</title>
+  <meta name="description" content="FLASH 1214 案例研究：从 30GB 根分区的 Ubuntu 出发，完成 Isaac Sim / Isaac Lab 环境搭建、3000 轮 PPO 踢球策略训练、119→22 ONNX 导出与 MuJoCo 回放，并给出真机部署路线。">
+  <meta name="theme-color" content="#06080b">
+  <meta name="author" content="FLASH 1214">
+  <meta property="og:site_name" content="FLASH 1214">
+  <meta property="og:title" content="FLASH 1214 — 教一台机器人踢出第一脚">
+  <meta property="og:description" content="3000 轮 PPO、18,432,000 步、119→22 ONNX。一次从零到真机门口的具身智能案例。">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="assets/og-cover.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="assets/og-cover.jpg">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/fonts/Archivo-Latin-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/JetBrainsMono-Latin-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/fonts/fonts.css">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    document.documentElement.classList.replace('no-js', 'js');
+  </script>
+  <noscript><style>.loader{display:none!important}html.js body.loading{overflow:auto!important}.cinema__controls{display:none!important}</style></noscript>
+</head>
+<body class="loading">
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <!-- ───────────────────────── Loader ───────────────────────── -->
+  <div class="loader" id="loader" aria-hidden="true">
+    <div class="loader__top">
+      <span>FLASH 1214</span>
+      <span>CASE STUDY / 001</span>
+      <span>2026.12.14</span>
+    </div>
+    <div class="loader__center">
+      <p class="loader__kicker">EMBODIED INTELLIGENCE</p>
+      <div class="loader__word">FLASH <span>1214</span></div>
+      <div class="loader__track"><i id="loader-bar"></i></div>
+      <p class="loader__caption">教一台机器人，踢出第一脚。</p>
+    </div>
+    <div class="loader__bottom">
+      <span>小派 Plus / 踢球策略训练报告</span>
+      <span id="loader-pct">00</span>
+    </div>
+  </div>
+
+  <!-- ───────────────────────── Custom cursor / chrome ───────────────────────── -->
+  <div class="cursor" id="cursor" aria-hidden="true">
+    <span class="cursor__ring"></span>
+    <span class="cursor__dot"></span>
+  </div>
+  <div class="grain" aria-hidden="true"></div>
+  <div class="scroll-progress" aria-hidden="true"><i id="scroll-progress"></i></div>
+
+  <!-- ───────────────────────── Header ───────────────────────── -->
+  <header class="site-header" id="site-header">
+    <div class="site-header__inner">
+      <a class="brand" href="#top" aria-label="FLASH 1214，回到页首">
+        <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="6" fill="#ff5a2b"/>
+          <path d="M9 6h15l-3.1 6.1h-6l-1.4 4.3h6.6L16.5 26H8l3-8.4h5.4l1.1-3.4H8.7L9 6z" fill="#06080b"/>
+        </svg>
+        <span class="brand__type">FLASH <b>1214</b></span>
+      </a>
+
+      <nav class="site-nav" aria-label="主导航">
+        <a href="#brief" data-nav="brief"><span>01</span>摘要</a>
+        <a href="#evidence" data-nav="evidence"><span>02</span>证据</a>
+        <a href="#system" data-nav="system"><span>03</span>系统</a>
+        <a href="#next" data-nav="next"><span>04</span>前路</a>
+      </nav>
+
+      <div class="site-header__meta">
+        <span class="status-chip"><i></i>训练完成</span>
+        <span class="header-case">CASE 001</span>
+      </div>
+
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="打开菜单" aria-expanded="false" aria-controls="mobile-menu">
+        <span></span><span></span>
+      </button>
+    </div>
+  </header>
+
+  <div class="mobile-menu" id="mobile-menu" aria-hidden="true" inert>
+    <nav class="mobile-menu__nav" aria-label="移动端导航">
+      <a href="#brief" data-menu-link><span>01</span>摘要 <em>The Brief</em></a>
+      <a href="#evidence" data-menu-link><span>02</span>证据 <em>Evidence</em></a>
+      <a href="#system" data-menu-link><span>03</span>系统 <em>System</em></a>
+      <a href="#next" data-menu-link><span>04</span>前路 <em>Next</em></a>
+    </nav>
+    <div class="mobile-menu__foot">
+      <span>EMBODIED INTELLIGENCE / CASE 001</span>
+      <span>2026.12.14</span>
+    </div>
+  </div>
+
+  <main id="main">
+    <!-- ───────────────────────── Hero ───────────────────────── -->
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <canvas class="hero__field" id="field" aria-hidden="true"></canvas>
+      <div class="hero__halo hero__halo--a" aria-hidden="true"></div>
+      <div class="hero__halo hero__halo--b" aria-hidden="true"></div>
+      <div class="hero__grid" aria-hidden="true"></div>
+
+      <div class="container hero__inner">
+        <div class="hero__copy">
+          <p class="kicker hero__kicker" data-hero="1">
+            <span class="kicker__dot"></span>FLASH 1214
+            <span class="kicker__sep">/</span>EMBODIED INTELLIGENCE
+            <span class="kicker__sep">/</span>CASE 001
+          </p>
+
+          <h1 class="hero__title" id="hero-title">
+            <span class="hero__line"><span class="hero__line-inner">教一台机器人，</span></span>
+            <span class="hero__line"><span class="hero__line-inner">踢出<span class="accent">第一脚</span>。</span></span>
+          </h1>
+
+          <p class="hero__lede" data-hero="2">
+            从一台只剩 <strong>12 GB</strong> 的 Ubuntu，到 <strong>3000 轮 PPO</strong>、一个 <strong>119→22</strong> 的 ONNX 和一段可回放的踢球动作。一次从零搭建、训练、验证，直到真机门口的完整实作。
+          </p>
+
+          <div class="hero__actions" data-hero="3">
+            <a class="btn btn--primary magnetic" href="#replay">
+              <span>观看 MuJoCo 回放</span>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </a>
+            <a class="btn btn--ghost magnetic" href="#brief">
+              <span>阅读完整链路</span>
+              <span class="btn__index">01—04</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="hero__visual" data-hero="4">
+          <div class="hero__orb" aria-hidden="true"></div>
+
+          <div class="feed-card" data-tilt>
+            <div class="feed-card__frame">
+              <img src="assets/images/hero-policy.jpg" width="500" height="660" alt="MuJoCo 中执行踢球策略的小派 Plus 人形机器人，第 7 帧，约 3.0 秒">
+              <div class="feed-card__shade" aria-hidden="true"></div>
+
+              <div class="feed-card__hud feed-card__hud--top">
+                <span><i class="live-dot"></i>POLICY REPLAY</span>
+                <span>MUJOCO / EGL</span>
+              </div>
+
+              <div class="feed-card__reticle" aria-hidden="true">
+                <span></span><span></span><span></span><span></span>
+              </div>
+
+              <div class="feed-card__hud feed-card__hud--bottom">
+                <div>
+                  <span class="micro">ACTION</span>
+                  <strong>119→22</strong>
+                </div>
+                <div>
+                  <span class="micro">TIME</span>
+                  <strong>03.0s</strong>
+                </div>
+              </div>
+            </div>
+            <div class="feed-card__foot">
+              <span>TRACKING-FLAT-PI-PLUS-WO-V0</span>
+              <span>50 Hz</span>
+            </div>
+          </div>
+
+          <div class="orbit-badge" aria-hidden="true">
+            <svg class="orbit-badge__ring" viewBox="0 0 120 120">
+              <defs>
+                <path id="orbit-path" d="M60,60 m-45,0 a45,45 0 1,1 90,0 a45,45 0 1,1 -90,0"/>
+              </defs>
+              <text><textPath href="#orbit-path" startOffset="0">POLICY · MUJOCO · 119 → 22 · 50 HZ · </textPath></text>
+            </svg>
+            <span class="orbit-badge__bolt">
+              <svg viewBox="0 0 24 24"><path d="M13.5 2 4 13.6h6.1L9.2 22 20 9.6h-6.4L13.5 2z" fill="currentColor"/></svg>
+            </span>
+          </div>
+
+          <span class="float-tag float-tag--a">2 × API patches</span>
+          <span class="float-tag float-tag--b">256 envs · 3000 iters</span>
+        </div>
+      </div>
+
+      <div class="container hero__foot">
+        <div class="hero__stats">
+          <div class="hero-stat" data-hero="5">
+            <span class="hero-stat__label">PPO STEPS</span>
+            <span class="hero-stat__value" data-count="18.4" data-decimals="1" data-suffix="M">18.4M</span>
+            <span class="hero-stat__note">18,432,000 总采样步数</span>
+          </div>
+          <div class="hero-stat" data-hero="5">
+            <span class="hero-stat__label">ITERATIONS</span>
+            <span class="hero-stat__value" data-count="3000" data-decimals="0" data-separator=",">3,000</span>
+            <span class="hero-stat__note">256 envs · seed 42</span>
+          </div>
+          <div class="hero-stat" data-hero="5">
+            <span class="hero-stat__label">WALL-CLOCK</span>
+            <span class="hero-stat__value">45:41</span>
+            <span class="hero-stat__note">约 0.91 s / iteration</span>
+          </div>
+          <div class="hero-stat" data-hero="5">
+            <span class="hero-stat__label">FINAL REWARD</span>
+            <span class="hero-stat__value" data-count="10.20" data-decimals="2">10.20</span>
+            <span class="hero-stat__note">从 −0.56 起步</span>
+          </div>
+        </div>
+
+        <a class="scroll-cue" href="#brief" aria-label="向下滚动查看摘要">
+          <span>SCROLL TO EXPLORE</span>
+          <i></i>
+        </a>
+      </div>
+    </section>
+
+    <!-- ───────────────────────── Marquee ───────────────────────── -->
+    <div class="marquee" aria-hidden="true">
+      <div class="marquee__track">
+        <span>ISAAC SIM 5.1</span><i></i>
+        <span class="is-outline">ISAAC LAB 2.3.2</span><i></i>
+        <span>RSL-RL 3.1.2</span><i></i>
+        <span class="is-outline">PYTORCH 2.7.0+cu128</span><i></i>
+        <span>MUJOCO</span><i></i>
+        <span class="is-outline">ONNX 119→22</span><i></i>
+        <span>50 HZ</span><i></i>
+        <span class="is-outline">256 ENVS</span><i></i>
+        <span>ISAAC SIM 5.1</span><i></i>
+        <span class="is-outline">ISAAC LAB 2.3.2</span><i></i>
+        <span>RSL-RL 3.1.2</span><i></i>
+        <span class="is-outline">PYTORCH 2.7.0+cu128</span><i></i>
+        <span>MUJOCO</span><i></i>
+        <span class="is-outline">ONNX 119→22</span><i></i>
+        <span>50 HZ</span><i></i>
+        <span class="is-outline">256 ENVS</span><i></i>
+      </div>
+    </div>
+    <p class="sr-only">技术栈：Isaac Sim 5.1，Isaac Lab 2.3.2，RSL-RL 3.1.2，PyTorch 2.7.0+cu128，MuJoCo，ONNX 119 到 22，50 Hz，256 个并行环境。</p>
+
+    <!-- ───────────────────────── 01 / Brief ───────────────────────── -->
+    <section class="section section--dark brief" id="brief" aria-labelledby="brief-title">
+      <div class="container">
+        <div class="section-bar" data-reveal>
+          <span class="section-bar__index">01</span>
+          <span class="section-bar__label">THE BRIEF</span>
+          <span class="section-bar__rule"></span>
+          <span class="section-bar__meta">CASE 001 / 2026.12.14</span>
+        </div>
+
+        <div class="section-intro">
+          <h2 class="display" id="brief-title">
+            <span class="line"><span>从零，</span></span>
+            <span class="line"><span>到能上场。</span></span>
+          </h2>
+          <div class="section-intro__copy" data-reveal>
+            <span class="serif-accent">from zero to first kick</span>
+            <p>这不是一次性推理，也不是只跑通一个 demo。它始于一台没有预装环境的 Ubuntu，最终落到一台人形机器人、一段 4.9 秒的射门动作和一条部署到真机的路线。</p>
+          </div>
+        </div>
+
+        <div class="brief-grid">
+          <div class="brief-statement" data-reveal>
+            <p class="brief-statement__lead">一台只有 <span class="mark">30 GB 根分区</span> 的笔记本，一块 8 GB 显卡，和一段 4.9 秒的踢球参考。每一个数字，都从这样的条件下长出来。</p>
+            <p class="brief-statement__body">从驱动、磁盘、镜像，到 Isaac Lab 与 RSL-RL 的版本接口，再到真机的关节顺序——FLASH 1214 把前半程整条链路拆开、修通，再把剩余的不确定性写成一张清单。</p>
+            <div class="signature">
+              <span class="signature__mark">F</span>
+              <span class="signature__text"><strong>FLASH 1214</strong><em>END-TO-END / 2026.12.14</em></span>
+              <span class="signature__slash">/</span>
+              <span class="signature__note">不止模型，是完整思路。</span>
+            </div>
+          </div>
+
+          <aside class="spec-card" data-reveal style="--d:120ms">
+            <div class="spec-card__head">
+              <span class="micro">FIELD CONDITIONS</span>
+              <span class="spec-card__status"><i></i>VERIFIED</span>
+            </div>
+            <dl class="spec-list">
+              <div>
+                <dt>MACHINE</dt>
+                <dd>Lenovo / Ubuntu 22.04.5<br><span>kernel 6.8.0-149</span></dd>
+              </div>
+              <div>
+                <dt>GPU</dt>
+                <dd>RTX 5060 Laptop · 8 GB<br><span>driver 580.196.07 open</span></dd>
+              </div>
+              <div>
+                <dt>CPU / RAM</dt>
+                <dd>Core Ultra 7 251HX<br><span>16 GB · no swap</span></dd>
+              </div>
+              <div>
+                <dt>SYSTEM DISK</dt>
+                <dd>30 GB root<br><span>12 GB free at start</span></dd>
+              </div>
+              <div>
+                <dt>DATA DISK</dt>
+                <dd>30 GB ext4 → /opt/piplus<br><span>/dev/nvme0n1p7</span></dd>
+              </div>
+              <div>
+                <dt>STACK</dt>
+                <dd>Isaac Sim 5.1 · Isaac Lab 2.3.2<br><span>RSL-RL 3.1.2 · Python 3.11.18</span></dd>
+              </div>
+            </dl>
+            <div class="spec-card__foot">
+              <span>SOURCE / report_kick_20261214</span>
+              <span>01—01</span>
+            </div>
+          </aside>
+        </div>
+
+        <div class="cap-head" data-reveal>
+          <span class="micro">WHAT FLASH 1214 DID</span>
+          <h3>四项能力，一条链路。</h3>
+        </div>
+
+        <div class="cap-grid">
+          <article class="cap-card" data-reveal>
+            <span class="cap-card__index">01</span>
+            <span class="cap-card__tag">DECISION</span>
+            <h4>把不可能，<br>装进 30 GB。</h4>
+            <p>根分区只剩 12 GB。从 D 盘切出 30 GB 的 ext4 分区挂到 /opt/piplus，处理 open 内核模块和下载源，把整套环境装进去。</p>
+            <span class="cap-card__arrow" aria-hidden="true">↗</span>
+          </article>
+          <article class="cap-card" data-reveal style="--d:80ms">
+            <span class="cap-card__index">02</span>
+            <span class="cap-card__tag">ENGINEERING</span>
+            <h4>让三个版本<br>互相听懂。</h4>
+            <p>Isaac Sim 5.1、Isaac Lab 2.3.2、RSL-RL 3.1.2 与 PyTorch 2.7.0+cu128。解决依赖冲突，打两处 API 补丁，让训练脚本恢复运行。</p>
+            <span class="cap-card__arrow" aria-hidden="true">↗</span>
+          </article>
+          <article class="cap-card" data-reveal style="--d:160ms">
+            <span class="cap-card__index">03</span>
+            <span class="cap-card__tag">LEARNING</span>
+            <h4>3000 轮，<br>把动作练成策略。</h4>
+            <p>256 个并行环境，18,432,000 步 PPO。奖励从 −0.56 升到 10.20，回合长度从 10 步走到 285 步。</p>
+            <span class="cap-card__arrow" aria-hidden="true">↗</span>
+          </article>
+          <article class="cap-card" data-reveal style="--d:240ms">
+            <span class="cap-card__index">04</span>
+            <span class="cap-card__tag">DELIVERY</span>
+            <h4>模型之外，<br>还有上机路线。</h4>
+            <p>导出 119→22 的 ONNX，梳理仿真与真机两套关节顺序，给出「走 2 米，再踢球」的部署方案与待确认清单。</p>
+            <span class="cap-card__arrow" aria-hidden="true">↗</span>
+          </article>
+        </div>
+
+        <div class="journey" data-reveal>
+          <div class="journey__head">
+            <span class="micro">ONE THREAD / 一条被走通的链路</span>
+            <span class="journey__hint">前五步已验证 · 最后一步等待机器人侧信息</span>
+          </div>
+          <ol class="journey__track">
+            <li class="journey__item is-done">
+              <span class="journey__num">01</span>
+              <span class="journey__dot"></span>
+              <h5>环境</h5>
+              <p>Isaac Sim 5.1<br>Isaac Lab 2.3.2</p>
+              <span class="journey__state">DONE</span>
+            </li>
+            <li class="journey__item is-done">
+              <span class="journey__num">02</span>
+              <span class="journey__dot"></span>
+              <h5>适配</h5>
+              <p>2 处 API 补丁<br>3.x 接口对齐</p>
+              <span class="journey__state">DONE</span>
+            </li>
+            <li class="journey__item is-done">
+              <span class="journey__num">03</span>
+              <span class="journey__dot"></span>
+              <h5>训练</h5>
+              <p>3000 轮 PPO<br>18.4M steps</p>
+              <span class="journey__state">DONE</span>
+            </li>
+            <li class="journey__item is-done">
+              <span class="journey__num">04</span>
+              <span class="journey__dot"></span>
+              <h5>导出</h5>
+              <p>119→22 ONNX<br>完整图 + 动作图</p>
+              <span class="journey__state">DONE</span>
+            </li>
+            <li class="journey__item is-done">
+              <span class="journey__num">05</span>
+              <span class="journey__dot"></span>
+              <h5>回放</h5>
+              <p>MuJoCo 离屏<br>sim2sim 对照</p>
+              <span class="journey__state">DONE</span>
+            </li>
+            <li class="journey__item is-open">
+              <span class="journey__num">06</span>
+              <span class="journey__dot"></span>
+              <h5>真机</h5>
+              <p>走 2 米 + 踢球<br>触发入口待确认</p>
+              <span class="journey__state">OPEN</span>
+            </li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────────────────── 02 / Evidence ───────────────────────── -->
+    <section class="section section--paper evidence" id="evidence" aria-labelledby="evidence-title">
+      <div class="container">
+        <div class="section-bar" data-reveal>
+          <span class="section-bar__index">02</span>
+          <span class="section-bar__label">THE EVIDENCE</span>
+          <span class="section-bar__rule"></span>
+          <span class="section-bar__meta">RUN DATA / ITER 2999</span>
+        </div>
+
+        <div class="section-intro">
+          <h2 class="display" id="evidence-title">
+            <span class="line"><span>数字，</span></span>
+            <span class="line"><span>摊开来看。</span></span>
+          </h2>
+          <div class="section-intro__copy" data-reveal>
+            <span class="serif-accent">the numbers don’t lie.</span>
+            <p>同一场训练的全部可核对结果。曲线每 250 轮抽样，画面来自 MuJoCo 回放。没有美化，也没有跳过失败的那一段。</p>
+          </div>
+        </div>
+
+        <div class="run-meta" data-reveal>
+          <div>
+            <span>TASK</span>
+            <strong>Tracking-Flat-PI-Plus-Wo-v0</strong>
+          </div>
+          <div>
+            <span>MOTION</span>
+            <strong>pi_plus_goal.npz · 245 frames · 4.9 s</strong>
+          </div>
+          <div>
+            <span>SETUP</span>
+            <strong>256 envs · seed 42 · 50 Hz</strong>
+          </div>
+          <div>
+            <span>WALL-CLOCK</span>
+            <strong>45 min 41 s</strong>
+          </div>
+        </div>
+
+        <div class="evidence-grid">
+          <article class="chart-card" data-reveal>
+            <div class="chart-card__head">
+              <div class="chart-title">
+                <span class="micro">TRAINING CURVE</span>
+                <h3>一场训练的<br>完整轮廓。</h3>
+              </div>
+              <div class="chart-toggles" role="group" aria-label="选择图表指标">
+                <button class="chart-toggle is-active" type="button" data-metric="reward" aria-pressed="true">Mean reward</button>
+                <button class="chart-toggle" type="button" data-metric="episode" aria-pressed="false">Episode length</button>
+              </div>
+            </div>
+
+            <div class="chart-area">
+              <div class="curve-chart" id="curve-chart" role="img" aria-labelledby="curve-desc"></div>
+              <div class="chart-tooltip" id="chart-tooltip" aria-hidden="true"></div>
+            </div>
+
+            <div class="chart-card__foot">
+              <p class="chart-desc" id="curve-desc">平均奖励从第 0 轮的 −0.56 升到第 2999 轮的 10.20，过程中最低到过 −3.69。</p>
+              <span class="chart-meta">每 250 轮抽样 · 8 个采样点 + 最低点</span>
+            </div>
+
+            <details class="data-details">
+              <summary>查看抽样数据 <span>+</span></summary>
+              <div class="data-table-wrap">
+                <table>
+                  <caption class="sr-only">训练过程抽样数据</caption>
+                  <thead>
+                    <tr><th scope="col">Iteration</th><th scope="col">Mean reward</th><th scope="col">Episode length (steps)</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>0</td><td>−0.56</td><td>10.0</td></tr>
+                    <tr><td>23 <em>最低</em></td><td>−3.69</td><td>—</td></tr>
+                    <tr><td>250</td><td>0.29</td><td>56.9</td></tr>
+                    <tr><td>500</td><td>1.76</td><td>62.5</td></tr>
+                    <tr><td>1000</td><td>2.94</td><td>65.6</td></tr>
+                    <tr><td>1500</td><td>4.22</td><td>114.9</td></tr>
+                    <tr><td>2000</td><td>7.37</td><td>220.7</td></tr>
+                    <tr><td>2500</td><td>8.62</td><td>260.6</td></tr>
+                    <tr><td>2999</td><td>10.20</td><td>285.3</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          </article>
+
+          <aside class="result-card" data-reveal style="--d:120ms">
+            <div class="result-card__head">
+              <span class="micro">FINAL / ITER 2999</span>
+              <span class="status-live"><i></i>COMPLETE</span>
+            </div>
+
+            <div class="result-hero">
+              <span class="micro micro--dim">MEAN REWARD</span>
+              <div class="result-number">
+                <strong data-count="10.20" data-decimals="2">10.20</strong>
+                <span>final</span>
+              </div>
+              <div class="result-delta">
+                <span>−0.56</span>
+                <i></i>
+                <span>10.20</span>
+              </div>
+            </div>
+
+            <div class="result-episode">
+              <div>
+                <span class="micro micro--dim">EPISODE LENGTH</span>
+                <strong data-count="285" data-decimals="0">285</strong>
+                <small>steps · ≈5.7 s</small>
+              </div>
+              <span class="result-episode__max">max 327.9</span>
+            </div>
+
+            <div class="result-divider"></div>
+
+            <div class="result-terms">
+              <div class="result-terms__head">
+                <span class="micro micro--dim">TERMINATIONS</span>
+                <span>第 2999 轮</span>
+              </div>
+              <ul class="term-list">
+                <li class="term">
+                  <span class="term__label">ee_body_pos</span>
+                  <span class="term__bar"><i style="--value:61.3%"></i></span>
+                  <span class="term__value">61.3%</span>
+                </li>
+                <li class="term">
+                  <span class="term__label">time_out</span>
+                  <span class="term__bar"><i style="--value:29.0%"></i></span>
+                  <span class="term__value">29.0%</span>
+                </li>
+                <li class="term">
+                  <span class="term__label">anchor_pos</span>
+                  <span class="term__bar"><i style="--value:12.4%"></i></span>
+                  <span class="term__value">12.4%</span>
+                </li>
+                <li class="term">
+                  <span class="term__label">anchor_ori</span>
+                  <span class="term__bar"><i style="--value:8.5%"></i></span>
+                  <span class="term__value">8.5%</span>
+                </li>
+              </ul>
+            </div>
+
+            <p class="result-note">回合长度从 10 步走到 285 步；末端位置终止仍是最大失败模式。</p>
+          </aside>
+        </div>
+
+        <div class="number-row" data-reveal>
+          <div class="number-cell">
+            <span class="micro">TOTAL STEPS</span>
+            <strong>18,432,000</strong>
+            <p>256 envs × 24 steps × 3000 iters</p>
+          </div>
+          <div class="number-cell">
+            <span class="micro">THROUGHPUT</span>
+            <strong>6,600–6,850</strong>
+            <p>steps / s · 约 0.91 s / iteration</p>
+          </div>
+          <div class="number-cell">
+            <span class="micro">JOINT ERROR</span>
+            <strong>2.2245 <small>rad</small></strong>
+            <p>22 关节 L2 · 约 0.47 rad / 关节 RMS</p>
+          </div>
+          <div class="number-cell">
+            <span class="micro">POLICY</span>
+            <strong>[512, 256, 128]</strong>
+            <p>actor / critic · ELU</p>
+          </div>
+        </div>
+
+        <!-- Replay -->
+        <article class="cinema" id="replay" data-reveal>
+          <div class="cinema__head">
+            <div>
+              <span class="micro">MUJOCO / SIM2SIM</span>
+              <h3>参考动作，<span class="serif">×</span> 策略。</h3>
+            </div>
+            <p>参考动作与训练后的策略在 MuJoCo 中并排回放。它能保持站立、抬腿、前摆，节奏接近参考；幅度和姿态仍有偏差。</p>
+          </div>
+
+          <div class="cinema__stage" id="cinema-stage">
+            <video id="replay-video" muted loop playsinline preload="metadata" poster="assets/media/kick-compare-poster.jpg" aria-label="MuJoCo 回放：参考动作与学习后的策略对照，约 6 秒">
+              <source media="(max-width: 640px)" src="assets/media/kick-compare-mobile.mp4" type="video/mp4">
+              <source src="assets/media/kick-compare.mp4" type="video/mp4">
+              <track kind="captions" src="assets/media/kick-compare.vtt" srclang="zh" label="画面说明">
+              你的浏览器不支持 HTML5 视频。
+            </video>
+
+            <span class="cinema__badge cinema__badge--tr">LOOP / 12 FPS</span>
+
+            <button class="cinema__bigplay" id="video-big-play" type="button" aria-label="播放回放">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.5v13l10-6.5-10-6.5z" fill="currentColor"/></svg>
+            </button>
+
+            <div class="cinema__controls">
+              <button class="video-btn" id="video-toggle" type="button" aria-label="暂停回放">
+                <svg class="icon-play" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.5v11l8.5-5.5-8.5-5.5z" fill="currentColor"/></svg>
+                <svg class="icon-pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4h3v12H6zM11 4h3v12h-3z" fill="currentColor"/></svg>
+              </button>
+              <div class="video-progress">
+                <input id="video-range" type="range" min="0" max="100" value="0" step="0.01" aria-label="回放进度">
+              </div>
+              <span class="video-time" id="video-time">00:00 / 00:00</span>
+              <button class="video-btn" id="video-fullscreen" type="button" aria-label="全屏播放">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="cinema__foot">
+            <div>
+              <span class="micro">REFERENCE</span>
+              <strong>245 frames</strong>
+              <p>50 Hz · 4.9 s</p>
+            </div>
+            <div>
+              <span class="micro">POLICY</span>
+              <strong>285 steps</strong>
+              <p>≈ 5.7 s · 最终回合长度</p>
+            </div>
+            <div>
+              <span class="micro">RUNTIME</span>
+              <strong>MuJoCo / EGL</strong>
+              <p>headless offscreen render</p>
+            </div>
+            <a class="cinema__download" href="assets/media/kick-compare.mp4" download>下载 MP4 ↗</a>
+          </div>
+        </article>
+
+        <!-- Frame sequence -->
+        <article class="sequence" data-reveal>
+          <div class="sequence__view">
+            <img id="sequence-image" src="assets/images/frames/frame-07.jpg" width="480" height="360" alt="策略动作第 7 帧，t = 3.0 秒">
+            <div class="sequence__hud sequence__hud--tl"><i class="live-dot"></i>POLICY / FRAME <span id="sequence-frame">07</span></div>
+            <div class="sequence__hud sequence__hud--br"><span id="sequence-time">t = 3.0 s</span></div>
+          </div>
+          <div class="sequence__copy">
+            <span class="micro">FRAME BY FRAME</span>
+            <h3>每 0.5 秒，<br>一帧。</h3>
+            <p>从起势、抬腿到前摆——12 个瞬间，每 0.5 秒一帧。拖动时间轴，逐帧查看策略在 MuJoCo 中的动作。</p>
+
+            <div class="sequence__controls">
+              <button class="seq-play" id="sequence-toggle" type="button" aria-label="播放帧序列">
+                <svg class="icon-play" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.5v11l8.5-5.5-8.5-5.5z" fill="currentColor"/></svg>
+                <svg class="icon-pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4h3v12H6zM11 4h3v12h-3z" fill="currentColor"/></svg>
+              </button>
+              <input id="sequence-range" type="range" min="1" max="12" step="1" value="7" aria-label="选择动作帧">
+              <output class="sequence__readout" id="sequence-readout" for="sequence-range">07 / 12</output>
+            </div>
+
+            <div class="sequence__ticks" aria-hidden="true">
+              <span>0.0s</span><span>1.5s</span><span>3.0s</span><span>4.5s</span><span>5.5s</span>
+            </div>
+
+            <p class="sequence__note">画面来自训练报告 <code>04_policy_frames.png</code>，未做二次插帧。</p>
+          </div>
+        </article>
+
+        <!-- Source records -->
+        <div class="records-head" data-reveal>
+          <div>
+            <span class="micro">SOURCE RECORDS</span>
+            <h3>原始记录，逐张核对。</h3>
+          </div>
+          <p>训练指标面板与参考 / 策略对照图。点击放大查看。</p>
+        </div>
+
+        <div class="records">
+          <button class="record" type="button" data-lightbox="assets/images/02_metrics_panel.png" data-caption="训练指标全览：anchor / body / joint 误差、终止比例与吞吐。" data-reveal aria-label="放大查看训练指标面板">
+            <span class="record__top"><span>02 / metrics_panel</span><span>PANEL · 1690×1040</span></span>
+            <span class="record__media"><img src="assets/images/02_metrics_panel.png" width="1690" height="1040" loading="lazy" alt="训练指标面板：位置误差、关节误差、终止比例与训练吞吐"></span>
+            <span class="record__foot"><span>展开全图</span><span class="record__arrow">↗</span></span>
+          </button>
+          <button class="record" type="button" data-lightbox="assets/images/03_compare_labeled.png" data-caption="参考动作与策略在 MuJoCo 中四个时刻的对照：t = 0.0 / 1.5 / 2.4 / 3.2 s。" data-reveal style="--d:100ms" aria-label="放大查看参考与策略对照图">
+            <span class="record__top"><span>03 / compare_labeled</span><span>FRAME GRID · 1920×720</span></span>
+            <span class="record__media"><img src="assets/images/03_compare_labeled.png" width="1920" height="720" loading="lazy" alt="参考动作与策略在四个时刻的并排对照图"></span>
+            <span class="record__foot"><span>展开全图</span><span class="record__arrow">↗</span></span>
+          </button>
+        </div>
+
+        <!-- Honest limitations -->
+        <div class="verdict" data-reveal>
+          <div class="verdict__top">
+            <span class="micro">THE FINE PRINT / 尚未完美</span>
+            <span class="verdict__badge">HONEST DATA</span>
+          </div>
+          <div class="verdict__body">
+            <h3>它能站、能抬腿、能前摆。<br><span>但还没有完成全部复刻。</span></h3>
+            <div class="verdict__copy">
+              <p>奖励和回合长度持续上升，说明策略学会了「活得久、跟得上」。但关节跟踪误差仍在 2.2 rad（L2）左右，末端位置终止占比 61.3%。动作细节、落脚和末端位置还没有完全贴合参考。</p>
+              <p class="verdict__position">报告定位：<strong>可用于部署链路验证</strong>。若要更高精度，需要继续训练——更大并行、更多轮次，或加入域随机化。</p>
+            </div>
+          </div>
+          <div class="verdict__metrics">
+            <div><span>anchor_pos</span><strong>0.3685 <small>m</small></strong></div>
+            <div><span>body_pos</span><strong>0.1464 <small>m</small></strong></div>
+            <div><span>joint_pos</span><strong>2.2245 <small>rad</small></strong></div>
+            <div><span>anchor_ori</span><strong>0.7629</strong></div>
+          </div>
+          <p class="verdict__foot">尚未完成：真机部署 · 走 2 米再踢球 · 触发入口 · wrist ↔ head 映射。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────────────────── 03 / System ───────────────────────── -->
+    <section class="section section--dark system" id="system" aria-labelledby="system-title">
+      <div class="container">
+        <div class="section-bar" data-reveal>
+          <span class="section-bar__index">03</span>
+          <span class="section-bar__label">SYSTEMS &amp; DETAILS</span>
+          <span class="section-bar__rule"></span>
+          <span class="section-bar__meta">TWO ORDERS / TEN FIXES</span>
+        </div>
+
+        <div class="section-intro">
+          <h2 class="display" id="system-title">
+            <span class="line"><span>真正的难点，</span></span>
+            <span class="line"><span>在策略之外。</span></span>
+          </h2>
+          <div class="section-intro__copy" data-reveal>
+            <span class="serif-accent">the devil is in the details</span>
+            <p>训练只是中间一段。能否落地，取决于关节顺序、接口约定、失败恢复和上机路径这些不显眼的细节。</p>
+          </div>
+        </div>
+
+        <!-- Joint order -->
+        <article class="module" data-reveal>
+          <div class="module__head">
+            <div>
+              <span class="micro">01 / JOINT ORDER</span>
+              <h3>22 个关节，两套顺序。</h3>
+            </div>
+            <p>训练数据与仿真使用 policy 顺序，真机 <code>/rbt_state</code> 使用设备顺序。顺序用错不会报错，只会让全身错乱。FLASH 1214 实测了仿真 articulation 顺序，逐列对齐了真机前 20 个关节。</p>
+          </div>
+
+          <div class="map-panel">
+            <div class="map-panel__top">
+              <div class="map-legend">
+                <span><i class="dot dot--leg"></i>LEG · 腿</span>
+                <span><i class="dot dot--arm"></i>ARM · 臂</span>
+                <span><i class="dot dot--wrist"></i>WRIST · 腕</span>
+                <span><i class="dot dot--head"></i>HEAD · 头</span>
+              </div>
+              <span class="map-flag"><i></i>映射尚未实机验证</span>
+            </div>
+
+            <div class="map-board" id="map-board">
+              <div class="map-col">
+                <div class="map-col__head">
+                  <span class="micro">POLICY</span>
+                  <span>训练 / 仿真 · 左右交替</span>
+                </div>
+                <ol class="map-list" id="map-policy" aria-label="Policy 顺序关节列表"></ol>
+              </div>
+              <div class="map-col">
+                <div class="map-col__head">
+                  <span class="micro">DEVICE</span>
+                  <span>真机 /rbt_state · 单侧连续</span>
+                </div>
+                <ol class="map-list" id="map-device" aria-label="真机设备顺序关节列表"></ol>
+              </div>
+              <svg class="map-svg" id="map-svg" aria-hidden="true"></svg>
+              <div class="map-center">
+                <span>POLICY → DEVICE</span>
+                <i></i>
+                <small>hover a joint to trace</small>
+              </div>
+            </div>
+
+            <noscript><p class="map-noscript">关节映射可视化需要启用 JavaScript。</p></noscript>
+
+            <div class="map-notes">
+              <div class="map-note">
+                <span class="micro">SIMULATION</span>
+                <strong>22</strong>
+                <p>腿 12 + 臂 8 + 腕 2<br>头部两轴为 fixed</p>
+              </div>
+              <div class="map-note">
+                <span class="micro">ROBOT</span>
+                <strong>22</strong>
+                <p>腿 12 + 臂 8 + 头 2<br>没有手腕</p>
+              </div>
+              <div class="map-note">
+                <span class="micro">ALIGNED</span>
+                <strong>20</strong>
+                <p>腿 12 + 臂 8<br>已逐列对齐</p>
+              </div>
+              <div class="map-note map-note--warn">
+                <span class="micro">OPEN</span>
+                <strong>2 + 2</strong>
+                <p>仿真手腕无真机对应<br>真机头部未被训练</p>
+              </div>
+            </div>
+
+            <div class="map-code">
+              <span class="micro">真机前 20 列 = policy[map]</span>
+              <code>[0,4,8,12,16,20, 2,6,10,14,18,21, 1,5,9,13, 3,7,11,15]</code>
+            </div>
+          </div>
+        </article>
+
+        <!-- Incidents -->
+        <article class="module" data-reveal>
+          <div class="module__head">
+            <div>
+              <span class="micro">02 / INCIDENT LOG</span>
+              <h3>10 次撞墙，10 次解决。</h3>
+            </div>
+            <p>从驱动、磁盘到依赖冲突与 OOM。这里的每一项都真实发生过，也都留下了处理办法。点击任意一条，展开现象与修复。</p>
+          </div>
+
+          <div class="incident-meta">
+            <span class="status-chip status-chip--orange"><i></i>10 / 10 RESOLVED</span>
+            <span>环境 5 · 依赖 3 · API 1 · 资源 1</span>
+          </div>
+
+          <div class="incidents" id="incidents">
+            <div class="incident is-open">
+              <button class="incident__summary" type="button" aria-expanded="true" aria-controls="incident-1">
+                <span class="incident__num">01</span>
+                <span class="incident__title">驱动模块不匹配 <em>nvidia-smi 找不到设备</em></span>
+                <span class="incident__cat">DRIVER</span>
+                <span class="incident__plus" aria-hidden="true"></span>
+              </button>
+              <div class="incident__content" id="incident-1">
+                <div class="incident__inner">
+                  <div><span>现象</span><p>nvidia-smi 报 No devices were found，内核日志提示需要 NVIDIA open kernel modules。</p></div>
+                  <div><span>修复</span><p>安装 nvidia-driver-580-open，移除闭源模块包。</p></div>
+                </div>
+              </div>
+            </div>
+            <div class="incident">
+              <button class="incident__summary" type="button" aria-expanded="false" aria-controls="incident-2">
+                <span class="incident__num">02</span>
+                <span class="incident__title">Xid 31：CUDA 一度不可用</span>
+                <span class="incident__cat">GPU</span>
+                <span class="incident__plus" aria-hidden="true"></span>
+              </button>
+              <div class="incident__content" id="incident-2">
+                <div class="incident__inner">
+                  <div><span>现象</span><p>内核日志出现 Xid 31 MMU Fault、GPU recovery action: Node Reboot Required，CUDA 不可用。</p></div>
+                  <div><span>修复</span><p>重启机器后恢复；确认 torch.cuda.is_available() = True。</p></div>
+                </div>
+              </div>
+            </div>
+            <div class="incident">
+              <button class="incident__summary" type="button" aria-expanded="false" aria-controls="incident-3">
+                <span class="incident__num">03</span>
+                <span class="incident__title">根分区装不下 Isaac Sim</span>
+                <span class="incident__cat">DISK</span>
+                <span class="incident__plus" aria-hidden="true"></span>
+              </button>
+              <div class="incident__content" id="incident-3">
+                <div class="incident__inner">
+                  <div><span>现象</span><p>根分区只有 30 GB，安装前剩余约 12 GB。</p></div>
+                  <div><span>修复</span><p>从 D 盘压缩出 30 GB，新建 ext4 分区 /dev/nvme0n1p7，挂载到 /opt/piplus 并写入 fstab。</p></div>
+                </div>
+              </div>
+            </div>
+            <div class="incident">
+              <button class="incident__summary" type="button" aria-expanded="false" aria-controls="incident-4">
+                <span class="incident__num">04</span>
+                <span class="incident__title">下载源超时，安装卡住</span>
+                <span class="incident__cat">NETWORK</span>
+                <span class="incident__plus" aria-hidden="true"></span>
+              </button>
+              <div class="incident__content" id="incident-4">
+                <div class="incident__inner">
+                  <div><span>现象</span><p>pypi.nvidia.com、github.com 连接超时。</p></div>
+                  <div><span>修复</span><p>Isaac Sim 改用 pypi.nvidia.cn，PyTorch 用阿里镜像，Isaac Lab 从 GitCode 克隆，训练工程走 GitHub API 下载 tarball。</p></div>
+                </div>
+              </div>
+            </div>
+            <div class="incident">
+              <button class="incident__summary" type="button" aria-expanded="false" aria-controls="incident-5">
+                <span class="incident__num">05</span>
+                <span class="incident__title">pip 把根分区写满了</span>
+                <span class="incident__cat">STORAGE</span>
+                <span class="incident__plus" aria-hidden="true"></span>
+              </button>
+              <div class="incident__content" id="incident-5">
+                <div class="incident__inner">
+                  <div><span>现象</span><p>pip 下载缓存落在 /tmp，根分区再次告急。</p></div>
+                  <div><span>修复</span><p>设置 TMPDIR=/opt/piplus/tmp，并清理 apt / snap 缓存。</p></div>
+                </div>
+              </div>
+            </div>
+            <div class="incident">
+              <button class="incident__summary" type="button" aria-expanded="false" aria-controls="incident-6">
+                <span class="incident__num">06</span>
+                <span class="incident__title">flatdict 构建失败：缺 pkg_resources</span>
+                <span class="incident__cat">BUILD</span>
+                <span class="incident__plus" aria-hidden="true"></span>
+              </button>
+              <div class="incident__content" id="incident-6">
+                <div class="incident__inner">
+                  <div><span>现象</span><p>ModuleNotFoundError: No module named 'pkg_resources'。</p></div>
+                  <div><span>修复</span><p>setuptools 84 移除了 pkg_resources；回退到 setuptools==80.9.0。</p></div>
+                </div>
+              </div>
+            </div>
+            <div class="incident">
+              <button class="incident__summary" type="button" aria-expanded="false" aria-controls="incident-7">
+                <span class="incident__num">07</span>
+                <span class="incident__title">rsl-rl 2.3.1 与 Lab 2.3.2 不兼容</span>
+                <span class="incident__cat">VERSION</span>
+                <span class="incident__plus" aria-hidden="true"></span>
+              </button>
+              <div class="incident__content" id="incident-7">
+                <div class="incident__inner">
+                  <div><span>现象</span><p>train.py 打印最低版本 3.0.1 后退出；代码使用 3.x 的 DistillationRunner。</p></div>
+                  <div><span>修复</span><p>改用 rsl-rl-lib 3.1.2。</p></div>
+                </div>
+              </div>
+            </div>
+            <div class="incident">
+              <button class="incident__summary" type="button" aria-expanded="false" aria-controls="incident-8">
+                <span class="incident__num">08</span>
+                <span class="incident__title">装个库，却把 torch 升坏了</span>
+                <span class="incident__cat">DEPENDENCY</span>
+                <span class="incident__plus" aria-hidden="true"></span>
+              </button>
+              <div class="incident__content" id="incident-8">
+                <div class="incident__inner">
+                  <div><span>现象</span><p>安装 rsl-rl 3.1.2 时，torch 被升到 2.15.0+cu132，tensordict 升到 0.15.7。</p></div>
+                  <div><span>修复</span><p>用 --no-deps 本地 wheel 降回 torch 2.7.0+cu128，tensordict 降到 0.12.4。</p></div>
+                </div>
+              </div>
+            </div>
+            <div class="incident">
+              <button class="incident__summary" type="button" aria-expanded="false" aria-controls="incident-9">
+                <span class="incident__num">09</span>
+                <span class="incident__title">Isaac Lab 2.3.2 删掉了旧接口</span>
+                <span class="incident__cat">API</span>
+                <span class="incident__plus" aria-hidden="true"></span>
+              </button>
+              <div class="incident__content" id="incident-9">
+                <div class="incident__inner">
+                  <div><span>现象</span><p>dump_pickle 不存在；play.py 还引用 runner.obs_normalizer 与旧的 get_observations() 返回值。</p></div>
+                  <div><span>修复</span><p>移除 dump_pickle；改从 ppo_runner.alg.policy.actor_obs_normalizer 取归一化器，适配 3.x 的观测返回。</p></div>
+                </div>
+              </div>
+            </div>
+            <div class="incident">
+              <button class="incident__summary" type="button" aria-expanded="false" aria-controls="incident-10">
+                <span class="incident__num">10</span>
+                <span class="incident__title">16 GB 内存，被 GUI 回放吃光</span>
+                <span class="incident__cat">MEMORY</span>
+                <span class="incident__plus" aria-hidden="true"></span>
+              </button>
+              <div class="incident__content" id="incident-10">
+                <div class="incident__inner">
+                  <div><span>现象</span><p>Isaac Sim GUI 回放占用 10 GB+，在 16 GB 机器上被内核 OOM 杀掉。</p></div>
+                  <div><span>修复</span><p>训练与回放使用 --headless；可视化改用 MuJoCo 离屏渲染或 TensorBoard。</p></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Commands -->
+        <article class="terminal-block" data-reveal>
+          <div class="module__head">
+            <div>
+              <span class="micro">03 / REPRODUCE</span>
+              <h3>打开终端，再跑一次。</h3>
+            </div>
+            <p>训练、MuJoCo 回放与 TensorBoard —— 报告里的三个命令，原样放在这里。</p>
+          </div>
+
+          <div class="terminal">
+            <div class="terminal__bar">
+              <div class="terminal__dots" aria-hidden="true"><i></i><i></i><i></i></div>
+              <div class="terminal__tabs" role="group" aria-label="选择命令">
+                <button class="terminal-tab is-active" type="button" data-pane="train" aria-pressed="true">train.py</button>
+                <button class="terminal-tab" type="button" data-pane="mujoco" aria-pressed="false">sim2sim_record.py</button>
+                <button class="terminal-tab" type="button" data-pane="tensorboard" aria-pressed="false">tensorboard</button>
+              </div>
+              <button class="terminal-copy" id="terminal-copy" type="button" aria-label="复制当前命令">
+                <span class="terminal-copy__label">COPY</span>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="9" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5 13H4.5A1.5 1.5 0 0 1 3 11.5v-8A1.5 1.5 0 0 1 4.5 2h7A1.5 1.5 0 0 1 13 3.5V4" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+              </button>
+            </div>
+            <div class="terminal__body">
+              <pre class="terminal-pane is-active" data-pane="train"><code>source /opt/piplus/activate.sh
+cd /opt/piplus/src/piplus-s-tracking
+python scripts/rsl_rl/train.py --task Tracking-Flat-PI-Plus-Wo-v0 \
+  --motion_file source/motion/hightorque/pi_plus/npz/pi_plus_goal.npz \
+  --num_envs 256 --max_iterations 3000 --seed 42 \
+  --experiment_name pi_plus_flat --run_name goal01 \
+  --logger tensorboard --save_interval 250 --headless</code></pre>
+              <pre class="terminal-pane" data-pane="mujoco"><code>source /opt/piplus/activate.sh
+cd /opt/piplus/src/piplus-s-tracking
+MUJOCO_GL=egl python /opt/piplus/tools/sim2sim_record.py --robot pi_plus \
+  --motion_file source/motion/hightorque/pi_plus/npz/pi_plus_goal.npz \
+  --xml_path source/whole_body_tracking/whole_body_tracking/assets/hightorque/pi_plus/mjcf/pi_20dof.xml \
+  --policy_path logs/rsl_rl/pi_plus_flat/2026-12-14_18-22-23_goal01/exported/model_2999.onnx \
+  --out /tmp/kick.mp4 --seconds 6</code></pre>
+              <pre class="terminal-pane" data-pane="tensorboard"><code>cd /opt/piplus/src/piplus-s-tracking
+/opt/piplus/envs/isaaclab/bin/tensorboard --logdir logs/rsl_rl --port 6006</code></pre>
+            </div>
+            <div class="terminal__foot">
+              <span>bash</span>
+              <span>working dir /opt/piplus</span>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ───────────────────────── 04 / Next ───────────────────────── -->
+    <section class="section section--paper next" id="next" aria-labelledby="next-title">
+      <div class="container">
+        <div class="section-bar" data-reveal>
+          <span class="section-bar__index">04</span>
+          <span class="section-bar__label">THE NEXT STEP</span>
+          <span class="section-bar__rule"></span>
+          <span class="section-bar__meta">OPEN / 真机阶段</span>
+        </div>
+
+        <div class="section-intro section-intro--next">
+          <h2 class="display display--next" id="next-title">
+            <span class="line"><span>先走 <em class="display__num">2</em> 米，</span></span>
+            <span class="line"><span>再踢一脚。</span></span>
+          </h2>
+          <div class="section-intro__copy" data-reveal>
+            <span class="serif-accent">the last mile starts here</span>
+            <p>目标很明确：先往前走到 2 米，紧接着踢球。训练、导出和仿真回放都已经完成；真机这一步还没有。</p>
+            <span class="open-chip"><i></i>REAL ROBOT / NOT YET</span>
+          </div>
+        </div>
+
+        <div class="route-panel" data-reveal>
+          <div class="route-panel__head">
+            <span class="micro">RECOMMENDED DEPLOYMENT PATH / 部署建议</span>
+            <span class="route-panel__status">4 STEPS · 1 OPEN QUESTION SET</span>
+          </div>
+          <ol class="route">
+            <li class="route__step">
+              <span class="route__num">01</span>
+              <span class="route__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M5 12h14M14 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+              <span class="micro">WALK 2 M</span>
+              <h4>先走 2 米</h4>
+              <p>用机器人现有 SDK 行走，通过 zxr_move.py 假手柄前进，按里程计或时长在 2 米处停住。</p>
+              <span class="route__tag">SDK / PLAN</span>
+            </li>
+            <li class="route__step">
+              <span class="route__num">02</span>
+              <span class="route__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M4 7h11v10H4zM15 10l5-3v10l-5-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+              <span class="micro">SWITCH ACTION</span>
+              <h4>切到踢球动作</h4>
+              <p>用 model_2999_action.onnx + 设备顺序的 motion.json / motion.yaml + param.yaml，在 Orin 上转 TensorRT；建议 back_to_walk: true。</p>
+              <span class="route__tag">EXPORTED / ONNX</span>
+            </li>
+            <li class="route__step">
+              <span class="route__num">03</span>
+              <span class="route__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+              </span>
+              <span class="micro">TRIGGER</span>
+              <h4>确认触发入口</h4>
+              <p>确认摇杆按键、服务或动作库 reload 的入口；只有 /fsm_state == 5（站立就绪）时才允许发运动指令。</p>
+              <span class="route__tag route__tag--open">OPEN</span>
+            </li>
+            <li class="route__step">
+              <span class="route__num">04</span>
+              <span class="route__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.8c0 4.4 3.1 7.6 7.5 9.2 4.4-1.6 7.5-4.8 7.5-9.2V6L12 3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m8.7 12 2.2 2.2 4.4-4.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+              <span class="micro">SAFEGUARD</span>
+              <h4>先开环，再闭环</h4>
+              <p>先空载开环回放，对齐零位与方向，再闭环；部署前必须确认仿真手腕 ↔ 真机头部的映射。</p>
+              <span class="route__tag">SAFETY FIRST</span>
+            </li>
+          </ol>
+        </div>
+
+        <div class="next-grid">
+          <div class="next-col" data-reveal>
+            <div class="next-col__head">
+              <span class="micro">DONE / 已完成</span>
+              <span class="next-col__count">05</span>
+            </div>
+            <ul class="check-list">
+              <li><i></i><span><strong>环境与依赖</strong>Isaac Sim 5.1 · Isaac Lab 2.3.2 · RSL-RL 3.1.2</span></li>
+              <li><i></i><span><strong>踢球策略</strong>3000 轮 PPO · 18,432,000 steps</span></li>
+              <li><i></i><span><strong>可部署模型</strong>119→22 ONNX · model_2999_action.onnx</span></li>
+              <li><i></i><span><strong>MuJoCo 验证</strong>可站立、抬腿、前摆；仍有精度差距</span></li>
+              <li><i></i><span><strong>部署方案</strong>走路到 2 米 + 踢球 + 安全触发</span></li>
+            </ul>
+          </div>
+
+          <div class="next-col next-col--open" data-reveal style="--d:120ms">
+            <div class="next-col__head">
+              <span class="micro">OPEN / 待确认</span>
+              <span class="next-col__count next-col__count--orange">04</span>
+            </div>
+            <ol class="open-list">
+              <li>
+                <span class="open-list__num">01</span>
+                <span><strong>踢球动作的触发入口</strong>摇杆按键 / 服务 / 动作库 reload — 需要机器人端记录。</span>
+                <span class="open-list__state">OPEN</span>
+              </li>
+              <li>
+                <span class="open-list__num">02</span>
+                <span><strong>wrist ↔ head 映射</strong>仿真第 17、19 列是手腕，真机第 20、21 列是 head_yaw / head_pitch。</span>
+                <span class="open-list__state">OPEN</span>
+              </li>
+              <li>
+                <span class="open-list__num">03</span>
+                <span><strong>走 2 米的里程计来源</strong>/rbt_state 无位置，教程提到的 /pose 也没有位置。</span>
+                <span class="open-list__state">OPEN</span>
+              </li>
+              <li>
+                <span class="open-list__num">04</span>
+                <span><strong>sdk_joints.txt / sdk_bodies.txt</strong>需要从机器人或 RoboCup 工程补齐。</span>
+                <span class="open-list__state">OPEN</span>
+              </li>
+            </ol>
+          </div>
+        </div>
+
+        <div class="next-close" data-reveal>
+          <p>所有未完成项都已标注。<br><span>下一步，是把它们逐项变成「已确认」。</span></p>
+          <a class="btn btn--ink magnetic" href="#top">
+            <span>回到开头</span>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M5 9l5-5 5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ───────────────────────── Footer ───────────────────────── -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="site-footer__top">
+        <div class="site-footer__note">
+          <span class="micro">CASE STUDY / 001</span>
+          <p>教一台机器人踢球，检验的不只是一个模型，<br>而是把一件事拆开、做透、做到落地的能力。</p>
+        </div>
+        <nav class="site-footer__nav" aria-label="页脚导航">
+          <a href="#brief">01 摘要</a>
+          <a href="#evidence">02 证据</a>
+          <a href="#system">03 系统</a>
+          <a href="#next">04 前路</a>
+          <a href="report.md" target="_blank" rel="noopener">原始报告 ↗</a>
+        </nav>
+      </div>
+
+      <div class="site-footer__word" aria-hidden="true">
+        <span>FLASH</span><span class="is-outline">1214</span>
+      </div>
+
+      <div class="site-footer__bottom">
+        <span>© 2026 FLASH 1214 / CASE 001</span>
+        <span>数据来源：《小派 Plus 踢球策略训练报告》· 2026.12.14</span>
+        <span class="site-footer__credit">DESIGN &amp; BUILD / FLASH 1214</span>
+        <a href="#top" class="site-footer__up">回到顶部 ↑</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ───────────────────────── Lightbox ───────────────────────── -->
+  <dialog class="lightbox" id="lightbox" aria-labelledby="lightbox-caption">
+    <div class="lightbox__inner">
+      <button class="lightbox__close" id="lightbox-close" type="button" aria-label="关闭大图">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+      <img id="lightbox-image" alt="">
+      <div class="lightbox__bar">
+        <span id="lightbox-caption"></span>
+        <span>ESC TO CLOSE</span>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="main.js" defer></script>
+</body>
+</html>
